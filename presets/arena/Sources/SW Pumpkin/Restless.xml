@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Restless" uniqueId="PK01" className="SW Pumpkin">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <VideoSource storage="0" name="VideoSource" type="GeneratorVideoSource">
+    <RenderPass name="SW Pumpkin" type="FFGLGenerator" uniqueTypeId="PK01" uniqueId="5765622679216" baseType="Generator">
+      <Params name="Params">
+        <Param name="Classic" T="BOOL" default="1" value="1"/>
+        <Param name="Fierce" T="BOOL" default="1" value="1"/>
+        <Param name="Happy" T="BOOL" default="1" value="1"/>
+        <Param name="Surprised" T="BOOL" default="1" value="1"/>
+        <Param name="Sly" T="BOOL" default="1" value="1"/>
+        <Param name="Goofy" T="BOOL" default="1" value="1"/>
+        <Param name="Flicker" T="BOOL" default="1" value="1"/>
+        <Param name="Expressions" T="BOOL" default="1" value="1"/>
+        <ParamRange name="Speed" T="DOUBLE" default="0.5" value="0.75">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Background" T="FLOAT" default="0" value="0" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="PK01"/>
+    </RenderPass>
+  </VideoSource>
+</Preset>

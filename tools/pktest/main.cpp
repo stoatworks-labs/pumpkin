@@ -23,6 +23,7 @@
 */
 
 #include "Controls.h"
+#include "Diag.h"
 #include "Geometry.h"
 #include "Lantern.h"
 #include "Pumpkin.h"
@@ -45,6 +46,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <sys/stat.h>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -119,9 +121,9 @@ void putChunk( Bytes& out, const char* type, const Bytes& data )
 bool g_keepAlpha = false;
 
 /// `rgba` is floats, row 0 at the BOTTOM (GL's order); the file is written top
-/// row first, which is the only place anything here flips. Premultiplied
-/// output is written as it is: a viewer shows the source over black. With
-/// --alpha it is unpremultiplied and its alpha kept, as PNG wants.
+/// row first, which is the only place anything here flips. The output is
+/// straight alpha (what Resolume reads from a source): written over black,
+/// alpha opaque, unless --alpha keeps it as it is, as PNG wants.
 bool writePng( const std::string& path, int width, int height, const Floats& rgba )
 {
 	Bytes raw;
@@ -134,12 +136,12 @@ bool writePng( const std::string& path, int width, int height, const Floats& rgb
 			const float* px = &rgba[ ( static_cast< size_t >( y ) * width + x ) * 4 ];
 			for( int c = 0; c < 4; ++c )
 			{
-				//Alpha written as 1 unless asked: a premultiplied source over
-				//black is what Resolume's Add shows, and a viewer that honours
+				//Over black, alpha 1, unless asked: what Resolume shows of a
+				//source on an empty composition, and a viewer that honours
 				//alpha would otherwise show the clear tiles as the page behind.
-				float v = c == 3 ? 1.0f : px[ c ];
+				float v = c == 3 ? 1.0f : px[ c ] * px[ 3 ];
 				if( g_keepAlpha )
-					v = c == 3 ? px[ 3 ] : ( px[ 3 ] > 0.0f ? px[ c ] / px[ 3 ] : 0.0f );
+					v = px[ c ];
 				raw.push_back( static_cast< unsigned char >( std::lround( std::clamp( v, 0.0f, 1.0f ) * 255.0f ) ) );
 			}
 		}
@@ -681,6 +683,24 @@ struct Rig
 		return pixels;
 	}
 
+	/// 8-bit RGB over black, alpha 255, rows TOP first: the straight-alpha
+	/// output as an empty composition shows it.
+	Bytes PictureOverBlack() const
+	{
+		const Floats f = Output();
+		Bytes out( f.size() );
+		for( int y = 0; y < height; ++y )
+			for( int x = 0; x < width; ++x )
+			{
+				const float* px = &f[ ( static_cast< size_t >( height - 1 - y ) * width + x ) * 4 ];
+				unsigned char* o = &out[ ( static_cast< size_t >( y ) * width + x ) * 4 ];
+				for( int c = 0; c < 3; ++c )
+					o[ c ] = static_cast< unsigned char >( std::lround( std::clamp( px[ c ] * px[ 3 ], 0.0f, 1.0f ) * 255.0f ) );
+				o[ 3 ] = 255;
+			}
+		return out;
+	}
+
 	/// 8-bit RGBA, rows TOP first: the canvas's order.
 	Bytes Picture() const
 	{
@@ -869,10 +889,8 @@ int runPipe( int width, int height, double fps, const std::string& scriptPath, i
 			rig.plugin.SetFloatParameter( cue.first, valueAt( cue.second.track, index, cue.second.ramp ) );
 		if( !rig.Render( 1 ) )
 			return 1;
-		Bytes bytes = rig.Picture();
-		//The source is premultiplied: written over black, alpha opaque.
-		for( size_t i = 3; i < bytes.size(); i += 4 )
-			bytes[ i ] = 255;
+		//The source is straight alpha: written over black, alpha opaque.
+		const Bytes bytes = rig.PictureOverBlack();
 		size_t written = 0;
 		while( written < bytes.size() )
 		{
@@ -1551,25 +1569,41 @@ int runStill( const Perturb& perturb )
 		const size_t plain = candlelit( rig.Output() );
 		Check( lit > 0 && plain == 0, fmt( "%dx%d: %zu candlelit pixels carved, %zu with no face ticked (0)", raster.w, raster.h, lit, plain ) );
 
-		//Background None: transparent between, premultiplied throughout.
-		//Wide tiles, or the glow (1.1 pumpkins across) reaches every corner.
+		//Background None: transparent between, and STRAIGHT alpha, which is
+		//how Resolume reads a source. Composited straight (c a + under (1 - a))
+		//over the page colour it must be Dark's picture: Dark is the same
+		//patch painted over that colour. A premultiplied output read straight
+		//darkens every half-clear pixel -- the glow, the shadow's edge, the
+		//antialiasing -- by its own alpha. Wide tiles, or the glow (1.1
+		//pumpkins across) reaches every corner.
 		setFaces( rig, 0x3F );
 		rig.Set( PT_TILE_WIDTH, 160.0f );
 		rig.Set( PT_BACKGROUND, static_cast< float >( Background::None ) );
 		if( !rig.RenderAt( 7.3 ) )
 			return 1;
 		const Floats n = rig.Output();
-		size_t clear = 0, notPremultiplied = 0, opaque = 0;
+		rig.Set( PT_BACKGROUND, static_cast< float >( Background::Dark ) );
+		if( !rig.RenderAt( 7.3 ) )
+			return 1;
+		const Floats dark = rig.Output();
+		const float page[ 3 ] = { static_cast< float >( ( kPageNight >> 16 ) & 0xFF ) / 255.0f,
+		                          static_cast< float >( ( kPageNight >> 8 ) & 0xFF ) / 255.0f,
+		                          static_cast< float >( kPageNight & 0xFF ) / 255.0f };
+		size_t clear = 0, partial = 0, opaque = 0;
+		double worst = 0.0;
 		for( size_t i = 0; i < n.size(); i += 4 )
 		{
-			clear += n[ i + 3 ] == 0.0f;
-			opaque += n[ i + 3 ] >= 0.999f;
+			const float a = n[ i + 3 ];
+			clear += a == 0.0f;
+			opaque += a >= 0.999f;
+			partial += a > 0.0f && a < 0.999f;
 			for( int ch = 0; ch < 3; ++ch )
-				notPremultiplied += n[ i + ch ] > n[ i + 3 ] + 1e-6f;
+				worst = std::max( worst, static_cast< double >( std::fabs( n[ i + ch ] * a + page[ ch ] * ( 1.0f - a ) - dark[ i + ch ] ) ) );
 		}
-		Check( clear > 0 && opaque > 0 && notPremultiplied == 0,
-		       fmt( "%dx%d, Background None: %zu pixels clear, %zu opaque, %zu values over their alpha (0)", raster.w, raster.h, clear,
-		            opaque, notPremultiplied ) );
+		Check( clear > 0 && opaque > 0 && partial > 0 && worst <= 1e-4,
+		       fmt( "%dx%d, Background None: %zu pixels clear, %zu opaque, %zu part-clear; read as straight alpha over the page "
+		            "colour it is Dark's picture within %.2g (1e-4)",
+		            raster.w, raster.h, clear, opaque, partial, worst ) );
 	}
 	return Verdict();
 }
@@ -1658,6 +1692,255 @@ int runResize( const Perturb& perturb )
 		Check( s.differ == 0, fmt( "%dx%d -> %dx%d: %zu of %zu values differ from a fresh instance (worst %.2g)", steps[ i - 1 ].w,
 		                           steps[ i - 1 ].h, steps[ i ].w, steps[ i ].h, s.differ, a.size(), s.worst ) );
 	}
+	return Verdict();
+}
+
+//===========================================================================
+// --glstate: the host's GL state is the host's. A host keeps its own vertex
+// array, buffer, program, textures and framebuffers bound across plugin
+// calls, and its own blend, clear colour and pixel-store settings. Dirty
+// every one, then call InitGL, ProcessOpenGL and DeInitGL in turn: after each
+// the state must be exactly as the host left it, and the picture drawn over
+// the dirty state must be the picture drawn over a clean one.
+//===========================================================================
+struct HostState
+{
+	GLint viewport[ 4 ] = {}, blendSrcRGB = 0, blendDstRGB = 0, blendSrcAlpha = 0, blendDstAlpha = 0;
+	GLint vertexArray = 0, arrayBuffer = 0, activeTexture = 0, textures[ 4 ] = {}, program = 0;
+	GLint drawFramebuffer = 0, readFramebuffer = 0, unpackAlignment = 0, unpackRowLength = 0, packAlignment = 0;
+	GLfloat clearColour[ 4 ] = {};
+	GLboolean blend = 0, depthTest = 0, cullFace = 0, scissorTest = 0, colourMask[ 4 ] = {};
+
+	static HostState Read()
+	{
+		HostState h;
+		glGetIntegerv( GL_VIEWPORT, h.viewport );
+		h.blend       = glIsEnabled( GL_BLEND );
+		h.depthTest   = glIsEnabled( GL_DEPTH_TEST );
+		h.cullFace    = glIsEnabled( GL_CULL_FACE );
+		h.scissorTest = glIsEnabled( GL_SCISSOR_TEST );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &h.blendSrcRGB );
+		glGetIntegerv( GL_BLEND_DST_RGB, &h.blendDstRGB );
+		glGetIntegerv( GL_BLEND_SRC_ALPHA, &h.blendSrcAlpha );
+		glGetIntegerv( GL_BLEND_DST_ALPHA, &h.blendDstAlpha );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, h.clearColour );
+		glGetBooleanv( GL_COLOR_WRITEMASK, h.colourMask );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &h.vertexArray );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &h.arrayBuffer );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &h.program );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &h.drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &h.readFramebuffer );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &h.unpackAlignment );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &h.unpackRowLength );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &h.packAlignment );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &h.activeTexture );
+		for( int unit = 0; unit < 4; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &h.textures[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( h.activeTexture ) );
+		return h;
+	}
+
+	/// The names of what differs, or "" when nothing does.
+	std::string Diff( const HostState& o ) const
+	{
+		std::string out;
+		auto note = [ & ]( bool same, const char* name ) {
+			if( !same )
+				out += std::string( out.empty() ? "" : ", " ) + name;
+		};
+		note( std::equal( viewport, viewport + 4, o.viewport ), "viewport" );
+		note( blend == o.blend, "blend enable" );
+		note( blendSrcRGB == o.blendSrcRGB && blendDstRGB == o.blendDstRGB && blendSrcAlpha == o.blendSrcAlpha
+		          && blendDstAlpha == o.blendDstAlpha,
+		      "blend func" );
+		note( depthTest == o.depthTest && cullFace == o.cullFace && scissorTest == o.scissorTest, "depth/cull/scissor" );
+		note( std::equal( clearColour, clearColour + 4, o.clearColour ), "clear colour" );
+		note( std::equal( colourMask, colourMask + 4, o.colourMask ), "colour mask" );
+		note( vertexArray == o.vertexArray, "vertex array" );
+		note( arrayBuffer == o.arrayBuffer, "array buffer" );
+		note( program == o.program, "program" );
+		note( drawFramebuffer == o.drawFramebuffer, "draw framebuffer" );
+		note( readFramebuffer == o.readFramebuffer, "read framebuffer" );
+		note( unpackAlignment == o.unpackAlignment && unpackRowLength == o.unpackRowLength, "unpack alignment/row length" );
+		note( packAlignment == o.packAlignment, "pack alignment" );
+		note( activeTexture == o.activeTexture, "active texture unit" );
+		for( int unit = 0; unit < 4; ++unit )
+			note( textures[ unit ] == o.textures[ unit ], fmt( "texture unit %d", unit ).c_str() );
+		return out;
+	}
+};
+
+GLuint hostProgram()
+{
+	const char* vs = "#version 410 core\nlayout( location = 0 ) in vec4 p;\nvoid main() { gl_Position = p; }\n";
+	const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+	const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+	glShaderSource( v, 1, &vs, nullptr );
+	glShaderSource( f, 1, &fs, nullptr );
+	glCompileShader( v );
+	glCompileShader( f );
+	const GLuint program = glCreateProgram();
+	glAttachShader( program, v );
+	glAttachShader( program, f );
+	glLinkProgram( program );
+	glDeleteShader( v );
+	glDeleteShader( f );
+	return program;
+}
+
+int runGLState( const Perturb& )
+{
+	std::printf( "\n=== glstate: InitGL, ProcessOpenGL and DeInitGL leave the host's GL state as they found it\n" );
+	const Raster raster = kRasters.back();
+	//The picture over a clean context, for comparison.
+	Floats clean;
+	{
+		Rig rig;
+		if( !rig.Init( raster.w, raster.h ) )
+			return 1;
+		rig.Set( PT_BACKGROUND, static_cast< float >( Background::None ) );
+		if( !rig.RenderAt( 3.7 ) )
+			return 1;
+		clean = rig.Output();
+	}
+
+	Rig rig;
+	if( !rig.attach( raster.w, raster.h ) )
+		return 1;
+	GLuint vao = 0, vbo = 0, readFBO = 0, textures[ 4 ] = {};
+	glGenVertexArrays( 1, &vao );
+	glGenBuffers( 1, &vbo );
+	glGenFramebuffers( 1, &readFBO );
+	for( GLuint& t : textures )
+		t = makeTexture( 4, 4, nullptr );
+	const GLuint program = hostProgram();
+
+	auto dirty = [ & ]() {
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, rig.outputFBO );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFBO );
+		glViewport( 0, 0, raster.w, raster.h );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_ONE, GL_ONE, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+		glClearColor( 0.25f, 0.5f, 0.75f, 0.5f );
+		glBindVertexArray( vao );
+		glBindBuffer( GL_ARRAY_BUFFER, vbo );
+		glUseProgram( program );
+		for( int unit = 0; unit < 4; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ unit ] );
+		}
+		glActiveTexture( GL_TEXTURE3 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+	};
+
+	dirty();
+	HostState before = HostState::Read();
+	FFGLViewportStruct viewport = {};
+	viewport.width              = static_cast< FFUInt32 >( raster.w );
+	viewport.height             = static_cast< FFUInt32 >( raster.h );
+	const bool initialised      = rig.plugin.InitGL( &viewport ) == FF_SUCCESS;
+	std::string diff            = HostState::Read().Diff( before );
+	Check( initialised && diff.empty(), fmt( "InitGL: %s", diff.empty() ? "nothing of the host's changed" : ( "changed " + diff ).c_str() ) );
+
+	rig.plugin.SetClockScaleForTest( 1.0 );
+	rig.Set( PT_BACKGROUND, static_cast< float >( Background::None ) );
+	rig.plugin.SetStoryForTest( 3.7 );
+	rig.plugin.SetTime( 0.0 );
+	dirty();
+	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+	glClear( GL_COLOR_BUFFER_BIT );
+	glClearColor( 0.25f, 0.5f, 0.75f, 0.5f );
+	//Twice: the first frame makes the tile texture, the second updates it.
+	diff.clear();
+	bool drawn = true;
+	for( int f = 0; f < 2 && diff.empty(); ++f )
+	{
+		before = HostState::Read();
+		drawn  = drawn && rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
+		diff   = HostState::Read().Diff( before );
+	}
+	Check( drawn && diff.empty(),
+	       fmt( "ProcessOpenGL, two frames: %s", diff.empty() ? "nothing of the host's changed" : ( "changed " + diff ).c_str() ) );
+	const Floats got    = rig.Output();
+	const Sameness same = compare( clean, got );
+	Check( same.differ == 0, fmt( "%dx%d, Background None: the picture over the dirty state is the clean one (%zu values differ, worst %.2g)",
+	                              raster.w, raster.h, same.differ, same.worst ) );
+
+	dirty();
+	before = HostState::Read();
+	rig.plugin.DeInitGL();
+	diff = HostState::Read().Diff( before );
+	Check( diff.empty(), fmt( "DeInitGL: %s", diff.empty() ? "nothing of the host's changed" : ( "changed " + diff ).c_str() ) );
+
+	glBindVertexArray( 0 );
+	glBindBuffer( GL_ARRAY_BUFFER, 0 );
+	glUseProgram( 0 );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	glDeleteProgram( program );
+	glDeleteVertexArrays( 1, &vao );
+	glDeleteBuffers( 1, &vbo );
+	glDeleteFramebuffers( 1, &readFBO );
+	glDeleteTextures( 4, textures );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+	glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+	glDisable( GL_BLEND );
+	glActiveTexture( GL_TEXTURE0 );
+	return Verdict();
+}
+
+//===========================================================================
+// --diag: the constructor touches no disk and takes microseconds (Arena
+// deletes a slow prototype mid-instantiation); the log folder is made at
+// InitGL, without a shell, so a quote in the path is only a character. Run
+// alone: the log is opened once per process.
+//===========================================================================
+int runDiag( const Perturb& )
+{
+	std::printf( "\n=== diag: a quick constructor that touches no disk; the log folder made at InitGL, quote and all\n" );
+	if( !diag::logPath().empty() )
+	{
+		Check( false, "the log was already open in this process: run pktest --diag on its own" );
+		return Verdict();
+	}
+	char base[] = "/tmp/pktest-diag-XXXXXX";
+	if( mkdtemp( base ) == nullptr )
+	{
+		Check( false, "a scratch folder for the log" );
+		return Verdict();
+	}
+	const std::string dir = std::string( base ) + "/Allan's Mac/logs";
+	setenv( "PUMPKIN_LOG_DIR", dir.c_str(), 1 );
+	struct stat st {};
+
+	double first = 0.0;
+	{
+		const auto start = std::chrono::steady_clock::now();
+		PumpkinPlugin plugin;
+		first = std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - start ).count();
+	}
+	const bool untouched = stat( base, &st ) == 0 && stat( ( std::string( base ) + "/Allan's Mac" ).c_str(), &st ) != 0;
+	Check( untouched && first < 2.0,
+	       fmt( "the first constructor: %.3f ms (under 2), and no log folder made (%s)", first, untouched ? "none" : "MADE" ) );
+
+	bool made = false, written = false;
+	{
+		Rig rig;
+		if( !rig.Init( 64, 36 ) )
+			return 1;
+		made = stat( dir.c_str(), &st ) == 0 && S_ISDIR( st.st_mode );
+		std::ifstream log( diag::logPath() );
+		std::string line;
+		written = log && std::getline( log, line ) && line.find( "pumpkin:" ) != std::string::npos;
+	}
+	Check( made && written, fmt( "InitGL made \"%s\" (%s) and logged to it (%s)", dir.c_str(), made ? "yes" : "NO", written ? "yes" : "NO" ) );
+	unsetenv( "PUMPKIN_LOG_DIR" );
+	std::string cleanup = std::string( "rm -rf '" ) + base + "'";
+	(void)std::system( cleanup.c_str() );
 	return Verdict();
 }
 
@@ -1758,7 +2041,7 @@ const std::vector< CheckEntry >& checks()
 		{ "port", runPort, true },      { "linear", runLinear, true }, { "smoothing", runSmoothing, true },
 		{ "testcard", runTestcard, false }, { "tiles", runTiles, false }, { "clock", runClock, false },
 		{ "still", runStill, false },   { "glow", runGlow, false },     { "resize", runResize, false },
-		{ "names", runNames, true },
+		{ "glstate", runGLState, false }, { "diag", runDiag, false }, { "names", runNames, true },
 	};
 	return list;
 }
@@ -1860,7 +2143,7 @@ int main( int argc, char** argv )
 			             "  --alpha           (with --out) keep the alpha: Background None as a transparent PNG\n"
 			             "  --fixtures DIR    the test card's fixtures (default %s)\n"
 			             "  --expect          a draft of the fleet Arena gate's expectation\n\n"
-			             "  checks: --testcard --tiles --clock --still --glow --resize\n"
+			             "  checks: --testcard --tiles --clock --still --glow --resize --glstate --diag (alone)\n"
 			             "          no GL: --port --linear --smoothing --names\n"
 			             "          --negative   --bench\n"
 			             "  --offline         the checks and negative controls that need no GL context (CI)\n",

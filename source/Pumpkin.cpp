@@ -1,5 +1,7 @@
 #include "Pumpkin.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Geometry.h"
@@ -81,6 +83,18 @@ static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	pumpkin::diag::init();
+	pumpkin::diag::info( message );
+}
+} // namespace
+
 PumpkinPlugin::PumpkinPlugin()
 {
 	SetMinInputs( 0 );
@@ -163,6 +177,10 @@ PumpkinPlugin::PumpkinPlugin()
 		}
 		SetParamGroup( host, GroupOf( id ) );
 	}
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 PumpkinPlugin::~PumpkinPlugin() = default;
@@ -170,6 +188,7 @@ PumpkinPlugin::~PumpkinPlugin() = default;
 //---------------------------------------------------------------------------
 FFResult PumpkinPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	ScopedGLState restore;
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer="
 	            + glStringOrUnknown( GL_RENDERER ) + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -364,7 +383,6 @@ FFResult PumpkinPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	else
 	{
 		glBindTexture( GL_TEXTURE_2D, tileTexture );
-		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
 		glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, gridCols, gridRows, GL_RGBA, GL_FLOAT, tileTexels.data() );
 		glBindTexture( GL_TEXTURE_2D, 0 );
 	}
@@ -423,6 +441,7 @@ FFResult PumpkinPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult PumpkinPlugin::DeInitGL()
 {
+	ScopedGLState restore;
 	patchShader.FreeGLResources();
 	quad.Release();
 	for( GLuint* id : { &tileTexture, &shapeTexture, &vertexTexture } )

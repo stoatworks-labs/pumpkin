@@ -162,7 +162,7 @@ const mounted = mountDemo({
   blurb:
     'It is SW Pumpkin’s own GLSL, ported from the repository to WebGL2 unedited, painting a lantern table and candles worked out each frame by a JavaScript port of the plugin’s CPU half — same parameters, same maths, no install. Pumpkin is a source: it reads no video, and nothing on this page is a clip.',
 
-  // Background None is transparent and premultiplied, so what sits behind it
+  // Background None is transparent (straight alpha, as Resolume reads it), so what sits behind it
   // is a real question. In Resolume that would be the layers below.
   showBackdrop: true,
 

@@ -124,7 +124,14 @@ export class PumpkinRenderer {
     gl.uniform3fv(loc('HaloColours'), this.haloColours);
     gl.uniform1f(loc('HaloAlpha'), kHaloAlpha);
     gl.uniform1i(loc('GlowClippedForTest'), 0);
+    // The shader writes straight alpha, as Resolume reads a source; this
+    // canvas is premultiplied, so the colour is multiplied by its alpha on the
+    // way in -- what Resolume's compositor does with it. Opaque pixels
+    // (Night, Dark) are untouched.
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ZERO, gl.ONE, gl.ZERO);
     this.quad.draw();
+    gl.disable(gl.BLEND);
     for (let unit = 0; unit < 3; ++unit) bindTexture(gl, unit, null);
     gl.activeTexture(gl.TEXTURE0);
     return frame;

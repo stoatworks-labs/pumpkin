@@ -198,8 +198,11 @@ check_bundle "$BUILD/Pumpkin.bundle" "Pumpkin" "com.stoatworks.ffgl.pumpkin" PK0
 step "Checks (this Mac's GPU, at their rasters and 320x180)"
 #---------------------------------------------------------------------------
 # Every claim the README makes, in the order the README makes them.
-CHECKS="testcard tiles clock still glow resize"
-for check in port linear smoothing $CHECKS names; do
+# --glstate: the host's GL state survives InitGL, ProcessOpenGL and DeInitGL.
+# --diag runs in a process of its own (the log is opened once a process): a
+# quick constructor that touches no disk, the log folder made at InitGL.
+CHECKS="testcard tiles clock still glow resize glstate"
+for check in port linear smoothing $CHECKS diag names; do
 	if out=$( "$PKTEST" --$check 2>&1 ); then
 		printf '   ok   pktest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
 	else

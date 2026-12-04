@@ -7,6 +7,8 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
 #endif
 
 namespace pumpkin::diag
@@ -55,6 +57,10 @@ std::string logDirectory()
 #endif
 }
 
+/// Make the log directory, one component at a time, WITHOUT a shell. This was
+/// `std::system( "mkdir -p '...'" )`: a fork and a shell inside the host's
+/// process (milliseconds, and fork() from a host thread can inherit a held
+/// malloc lock), and a quote in $HOME broke the command so no log was made.
 void createDirectories( const std::string& path )
 {
 #if defined( _WIN32 )
@@ -67,8 +73,14 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	std::string partial;
+	for( size_t i = 0; i < path.size(); ++i )
+	{
+		partial += path[ i ];
+		if( path[ i ] == '/' && partial.size() > 1 )
+			(void)::mkdir( partial.c_str(), 0755 );
+	}
+	(void)::mkdir( path.c_str(), 0755 );
 #endif
 }
 

@@ -61,7 +61,7 @@ printf '%s\n' "$out" | grep '^ok' | sed 's/^ok  /    /'
 #---------------------------------------------------------------------------
 version="$( sed -n 's/^[[:space:]]*VERSION \([0-9.]*\)$/\1/p' "$REPO/CMakeLists.txt" | head -1 )"
 "$CXX" -std=c++17 -O2 -ffp-contract=off -DGL_SILENCE_DEPRECATION -DPUMPKIN_VERSION="\"$version\"" \
-	-I "$REPO/source" -I "$REPO/external/ffgl/source/lib" "$HERE/printer.cpp" \
+	-I "$REPO/source" -I "$REPO/external/ffgl/source/lib" "$HERE/printer.cpp" "$HERE/arena_presets_stub.cpp" \
 	"$REPO/source/Controls.cpp" "$REPO/source/Diag.cpp" "$REPO/source/Geometry.cpp" "$REPO/source/Lantern.cpp" \
 	"$REPO/source/Pumpkin.cpp" "$REPO/source/Shaders.cpp" "$REPO/external/ffgl/source/lib/FFGLSDK.cpp" \
 	-framework OpenGL -w -o "$tmp/printer"

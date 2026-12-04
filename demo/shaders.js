@@ -239,6 +239,12 @@ void main()
 		for( int i = 0; i < FaceShapes[ face ].y; ++i )
 			drawShape( FaceShapes[ face ].x + i, q, px, e, lit, acc );
 
+	// Resolume reads a source's output as STRAIGHT alpha, so on None, the one
+	// background with any transparency, the colour is unpremultiplied on the
+	// way out; premultiplied, a half-clear glow or edge would composite dark.
+	// Night and Dark are opaque throughout and are left exactly as painted.
+	if( Background == 2 && acc.a > 0.0 )
+		acc.rgb = min( acc.rgb / acc.a, vec3( 1.0 ) );
 	FragColor = acc;
 }
 `;

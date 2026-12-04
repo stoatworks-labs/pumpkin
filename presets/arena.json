@@ -1,0 +1,106 @@
+{
+  "SW Pumpkin": {
+    "kind": "source",
+    "uid": "PK01",
+    "keep": [
+      "Tile Width",
+      "Tile Height",
+      "Origin X",
+      "Origin Y",
+      "Seed",
+      "Clock"
+    ],
+    "presets": [
+      {
+        "name": "Test Card Patch",
+        "params": {
+          "Classic": true,
+          "Fierce": true,
+          "Happy": true,
+          "Surprised": true,
+          "Sly": true,
+          "Goofy": true,
+          "Flicker": true,
+          "Expressions": true,
+          "Speed": 0.5,
+          "Background": "Night"
+        }
+      },
+      {
+        "name": "Scary Faces",
+        "params": {
+          "Classic": false,
+          "Fierce": true,
+          "Happy": false,
+          "Surprised": false,
+          "Sly": true,
+          "Goofy": false,
+          "Flicker": true,
+          "Expressions": true,
+          "Speed": 0.5,
+          "Background": "Night"
+        }
+      },
+      {
+        "name": "Friendly Faces",
+        "params": {
+          "Classic": false,
+          "Fierce": false,
+          "Happy": true,
+          "Surprised": true,
+          "Sly": false,
+          "Goofy": true,
+          "Flicker": true,
+          "Expressions": true,
+          "Speed": 0.5,
+          "Background": "Night"
+        }
+      },
+      {
+        "name": "Still Lanterns",
+        "params": {
+          "Classic": true,
+          "Fierce": true,
+          "Happy": true,
+          "Surprised": true,
+          "Sly": true,
+          "Goofy": true,
+          "Flicker": false,
+          "Expressions": false,
+          "Speed": 0.5,
+          "Background": "Night"
+        }
+      },
+      {
+        "name": "Restless",
+        "params": {
+          "Classic": true,
+          "Fierce": true,
+          "Happy": true,
+          "Surprised": true,
+          "Sly": true,
+          "Goofy": true,
+          "Flicker": true,
+          "Expressions": true,
+          "Speed": 0.75,
+          "Background": "Night"
+        }
+      },
+      {
+        "name": "Overlay",
+        "params": {
+          "Classic": true,
+          "Fierce": true,
+          "Happy": true,
+          "Surprised": true,
+          "Sly": true,
+          "Goofy": true,
+          "Flicker": true,
+          "Expressions": true,
+          "Speed": 0.5,
+          "Background": "None"
+        }
+      }
+    ]
+  }
+}
