@@ -1,10 +1,12 @@
 # pumpkin
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It has **never been loaded into
-> Resolume on macOS**; there it is loaded by [oxbow](https://github.com/stoatworks-labs/oxbow),
-> a real FFGL host that is not Resolume. On Windows it loads and renders in Resolume Arena
-> 7.27.1 under software rendering (see Status). Everything
+> (Anthropic), directed and reviewed by a human author. In Resolume on macOS it has **only
+> been driven through Arena's REST API**: v0.1.1 loads in Arena 7.29, and its six presets are
+> listed, recalled exactly and drawn there as stills on a test picture, never watched moving.
+> On macOS it is also loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a real FFGL
+> host that is not Resolume. On Windows v0.1.0 loads and renders in Resolume Arena 7.27.1
+> under software rendering (see Status); v0.1.1 on Windows: WINDOWS_PENDING. Everything
 > below is measured by an offline harness that drives the real plugin class in a headless
 > GL context, on this Mac's GPU and again on Apple's software renderer. `pktest --port`
 > holds the plugin's port to the numbers the Test Card's own TypeScript prints: **every
@@ -116,12 +118,56 @@ spanned, on which output it is, so that six identical projectors do not all get 
 same patch. This plugin has one surface, so it matches the test card's **spanned**
 patch; an unspanned test card output deals its own.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the source's panel)
+has six presets for SW Pumpkin. Pumpkin has no Preset control, so all six are Arena-only.
+Each sets the six faces, Flicker, Expressions, Speed and Background:
+
+- **Test Card Patch**: the defaults. Every face, candles flickering, faces moving, 1x,
+  Night.
+- **Scary Faces**: Fierce and Sly only, otherwise the defaults.
+- **Friendly Faces**: Happy, Surprised and Goofy only, otherwise the defaults.
+- **Still Lanterns**: every face, Flicker and Expressions off: a still, every candle
+  steady and every face at rest, on Night.
+- **Restless**: the defaults at Speed 0.75, which is 2x: the candles and faces at twice
+  the test card's pace.
+- **Overlay**: the defaults with Background *None*. The only one that is transparent:
+  put that layer over a clip.
+
+`presets/arena.json` has the exact names and values; the
+[user guide](docs/USER-GUIDE.md) says what each control does.
+
+There's nothing to install: the first time Arena or Avenue loads Pumpkin, it writes
+them into `Documents/Resolume Arena/Presets/Sources/SW Pumpkin/` (Avenue's own folders
+in Avenue) before Resolume reads that folder. Loaded anywhere but Resolume, it writes
+nothing. No preset touches Tile Width, Tile Height, Origin X or Origin Y (that's your
+framing, matched to the wall), Seed (which face goes where) or Clock. Pumpkin only
+replaces a preset it wrote and you haven't changed: edit one and yours stays, delete
+one and it stays gone. Delete the `SW Pumpkin` folder to get them all back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## Status
 
-**v0.1.0, 27 October 2026: the first release, and early days.** There's a
+**v0.1.1, and still early days.** v0.1.0, the first release, came out on 27 October
+2026. There's a
 [user guide](https://stoatworks-labs.com/software/pumpkin/guide/)
 ([PDF](docs/USER-GUIDE.pdf)), a [project page](https://stoatworks-labs.com/software/pumpkin/)
-and a [browser demo](https://pumpkin-demo.stoatworks-labs.com/); no presets and no OpenFX port.
+and a [browser demo](https://pumpkin-demo.stoatworks-labs.com/); no OpenFX port. v0.1.1
+adds the presets above, and:
+
+- **Background None blends as intended.** The glow and the soft edges round each
+  pumpkin were drawn too dark over the layers below: the output was premultiplied, and
+  Resolume reads a source as straight alpha. Night and Dark look exactly as before.
+- **It leaves Resolume's drawing state alone** when it loads, draws and unloads.
+- **The log folder is made without starting a shell**, and works when your home
+  folder's name has an apostrophe in it.
+
+**macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only driven it through its REST
+API. It loads, and every one of the six presets is listed under SW Pumpkin and recalls
+exactly the values `presets/arena.json` asks for, read back through the API. Each was
+drawn there as a still on a test picture; none was watched moving, so the flicker and
+the fixes above are proven by the harness, not in Resolume.
 
 - **Verified** (`tools/verify.sh`, all green): the port against the test card's own
   numbers and pictures (above); that every face's movement is linear, which is what
@@ -131,15 +177,20 @@ and a [browser demo](https://pumpkin-demo.stoatworks-labs.com/); no presets and 
   patch unchanged when the grid moves a whole tile (`--tiles`); Resolume's clock at 499
   million milliseconds kept in double, Speed, scrubs and the Wall clock (`--clock`);
   steady candles and still faces not moving, plain pumpkins unlit, Background None
-  transparent and premultiplied (`--still`); a resized instance painting what a fresh
-  one would (`--resize`).
-- **On Windows**, the fleet's Arena gate (9 of 9 passed): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them).
-- **Not verified:** anything in Resolume on macOS; a GPU rasteriser other than Apple's
-  (the comparison with the test card would have to be measured again); Windows on a real
-  GPU.
-- **Cost** (`pktest --bench`, Apple Silicon, median per frame): 0.44 ms at 720p, 0.64 ms
-  at 1080p and 1.60 ms at 4K at the default 168 px tiles; 9.83 ms at 4K at the smallest
-  16 px tiles, which is 32,400 pumpkins and probably more than anyone needs.
+  transparent and straight alpha: laid over the page colour as Resolume would lay it,
+  it is Dark's picture to 1.2e-7 (`--still`); a resized instance painting what a fresh
+  one would (`--resize`). From v0.1.1: InitGL, two frames and DeInitGL hand a deliberately
+  dirtied GL state back unchanged, and the picture drawn over it is the clean one, byte
+  for byte (`--glstate`); the first constructor takes about 0.01 ms and makes no log
+  folder, and InitGL makes it through a path with an apostrophe (`--diag`).
+- **On Windows**, v0.1.0 in the fleet's Arena gate (9 of 9 passed): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: WINDOWS_PENDING.
+- **Not verified:** anything in Resolume on macOS beyond the REST checks above (nothing
+  watched moving in Arena's window); a GPU rasteriser other than Apple's (the comparison
+  with the test card would have to be measured again); Windows on a real GPU.
+- **Cost** (`pktest --bench`, Apple M4 Max shared with other work, median per frame,
+  v0.1.1): 0.68 ms at 720p, 0.84 ms at 1080p and 1.71 ms at 4K at the default 168 px
+  tiles; 10.56 ms at 4K at the smallest 16 px tiles, which is 32,400 pumpkins and
+  probably more than anyone needs.
 
 ## Browser demo
 
@@ -179,6 +230,8 @@ The offline harness renders the real plugin class headlessly:
     ./build/pktest --still        what moves, what does not, and the backgrounds
     ./build/pktest --glow         on Dark and None, no edge where tiles meet
     ./build/pktest --resize       a resized instance is a fresh one
+    ./build/pktest --glstate      the host's GL state survives InitGL, frames, DeInitGL
+    ./build/pktest --diag         a quick constructor; the log folder (its own process)
     ./build/pktest --names        (no GL)
     ./build/pktest --negative     every check above, against a wrong model
     ./build/pktest --offline      the no-GL subset and its negative controls (what CI runs)
@@ -196,6 +249,14 @@ Filming uses the fleet's frame format and cue sheets:
 
     ./build/pktest --pipe --frames 1800 --size 1280x720 --script cues.txt \
       | ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - pumpkins.mp4
+
+`--out`, `--pipe` and `--film` multiply the colour by the alpha, so Background None comes
+out as it would look over black; add `--alpha` to `--out` for the output as it is.
+
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit
+(stoatworks-backend/resolume-presets), turns that into the XML under `presets/arena/`,
+which is committed and compiled into the plugin.
 
 <!-- attributions:start -->
 This project is built on other people's work — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

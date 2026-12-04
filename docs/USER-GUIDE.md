@@ -17,7 +17,7 @@ one screen and Resolume on the next. It's also handy when somebody asks whether 
 default LED tile), Seed 1, every face. Rendered by `pktest`, the offline harness, rather than
 captured from Resolume.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and early days. Everything
+> **Before you rely on this:** this is **v0.1.1**, and it's still early days. Everything
 > below was rendered and measured offline by a harness (`pktest`) that drives the plugin's own
 > class in a headless GL context on a synthetic clock, and `tools/verify.sh` passes on macOS 26 on an
 > Apple M4 Max, on the GPU and again on Apple's software renderer. The checks are against the test
@@ -29,11 +29,12 @@ captured from Resolume.*
 > with the bigger differences on edges, where no two renderers agree, and flat areas within 4 code
 > values bar a handful of pixels. Fourteen models broken on purpose and eight one-character changes
 > to the shipped code are all caught, and all 16 controls changed the picture in the harness's
-> sweep. The only host it's been run in on a Mac is the fleet's own test host, `oxbow`, which loads
-> it as `SW Pumpkin` (`PK01`, a source) and renders 120 frames through it, so it has **never been
-> loaded into Resolume on macOS**.
+> sweep. On macOS, Resolume has only driven v0.1.1 through Arena's REST API: it loads in Arena
+> 7.29, and its six presets are listed, each recalls exactly, and each was drawn there as a still
+> on a test picture, never watched moving. The fleet's own test host, `oxbow`, loads it as
+> `SW Pumpkin` (`PK01`, a source) and renders 120 frames through it.
 >
-> **On Windows** the fleet's Arena gate passed (9 of 9): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them).
+> **On Windows** the fleet's Arena gate passed v0.1.0 (9 of 9): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: WINDOWS_PENDING.
 >
 > The comparison with the test card is with its pictures as Chrome's software canvas paints them;
 > a test card on a GPU canvas may differ by a code value or so at edges. Try it on a spare layer
@@ -47,7 +48,7 @@ captured from Resolume.*
 
 The download has one plugin in it, **SW Pumpkin**, as `Pumpkin.bundle` on macOS and `Pumpkin.dll`
 on Windows. Get it from the
-[`v0.1.0` release on GitHub](https://github.com/stoatworks-labs/pumpkin/releases/tag/v0.1.0) or the
+[latest release on GitHub](https://github.com/stoatworks-labs/pumpkin/releases/latest) or the
 [project page](https://stoatworks-labs.com/software/pumpkin/), drop it into Resolume's effects folder
 and restart Resolume:
 
@@ -192,7 +193,9 @@ changes the pace from where it is; it doesn't jump. Speed only applies to the *R
 - *Dark*: the test card's page colour on every tile, and the glows run on across the tiles' edges,
   so the grid disappears.
 - *None*: transparent, so you get the pumpkins, their glow and their shadows over whatever's below.
-  The output is premultiplied, as Resolume expects of a source.
+  The output is straight alpha, as Resolume reads a source. (Before v0.1.1 it was premultiplied,
+  so the glow and the soft edges round each pumpkin came out too dark over the layers below. Night
+  and Dark look exactly as they did.)
 
 ![Three versions of the same patch: on the top left each tile its own night; on the top right one dark colour throughout; along the bottom the pumpkins and their glow laid over a dark, smoky industrial clip](guide-backgrounds.png)
 
@@ -209,6 +212,38 @@ shadows clear.
 
 The last group, **About**, has the plugin's name, version, licence and maker, and buttons that open
 this guide, the project page, the source on GitHub and the support page in your browser.
+
+---
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the source's panel, has six
+presets for SW Pumpkin. Pumpkin has no Preset control of its own, so all six are Arena-only. Each
+sets the six face ticks, **Flicker**, **Expressions**, **Speed** and **Background**:
+
+- **Test Card Patch**: the defaults. Every face, candles flickering, faces moving, Speed 0.5 (1×),
+  Night. Pick it to get back to the out-of-the-box look.
+- **Scary Faces**: Fierce and Sly only, otherwise the defaults. The metal band's patch.
+- **Friendly Faces**: Happy, Surprised and Goofy only, otherwise the defaults. The children's
+  matinee.
+- **Still Lanterns**: every face, with Flicker and Expressions off: every candle steady at 0.8,
+  every face at rest, on Night. A still.
+- **Restless**: the defaults at Speed 0.75, which is 2×: the candles flicker and the faces go off
+  at twice the test card's pace.
+- **Overlay**: the defaults with Background *None*, the only one of the six that's transparent. Put
+  that layer over a clip.
+
+`presets/arena.json`, in the source, has the exact names and values; *The controls* above says what
+each value does.
+
+There's nothing to install. The first time Arena or Avenue loads Pumpkin, it writes them into
+`Documents/Resolume Arena/Presets/Sources/SW Pumpkin/` (Avenue's own folders in Avenue) before
+Resolume reads that folder; loaded anywhere but Resolume, it writes nothing. No preset touches
+**Tile Width**, **Tile Height**, **Origin X** or **Origin Y** (that's your framing, matched to the
+wall), **Seed** (which face goes where) or **Clock**, so recalling one keeps the pumpkins on your
+cabinets. Pumpkin only replaces a preset it wrote and you haven't changed: edit one and yours stays,
+delete one and it stays gone. Delete the `SW Pumpkin` folder to get them all back, or set the
+environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
 
 ---
 
@@ -264,21 +299,24 @@ children's matinee; nothing ticked if the client thinks carved faces are a bit m
 - **The picture** is one pass. Each pixel works out which tile it's in and paints that tile's
   pumpkin, in the test card's order: the night, the shadow, the glow, the body, the cut flesh, the
   candlelit holes. On *Dark* and *None* the glow is its own tile's and its eight neighbours'.
+  On *None* the colour is then divided by the alpha, so Resolume gets straight alpha.
+- **Resolume's drawing state** is saved when Pumpkin loads, draws or unloads, and put back exactly
+  as it was before it returns (from v0.1.1), so it can't disturb what Resolume draws next.
 
 ---
 
 ## Performance
 
 Measured by the offline harness (`pktest --bench`) on an Apple M4 Max shared with other work, the
-median frame:
+median frame, for v0.1.1:
 
 | | 168 px tiles (the default) | 16 px tiles (the smallest) | one tile |
 | --- | --- | --- | --- |
-| 1280×720 | 0.44 ms | 1.34 ms | 0.22 ms |
-| 1920×1080 | 0.64 ms | 2.68 ms | 0.34 ms |
-| 3840×2160 | 1.60 ms | 9.83 ms | 1.08 ms |
+| 1280×720 | 0.68 ms | 1.38 ms | 0.20 ms |
+| 1920×1080 | 0.84 ms | 2.83 ms | 0.35 ms |
+| 3840×2160 | 1.71 ms | 10.56 ms | 1.12 ms |
 
-At the defaults that's 3–10% of a 60 fps frame. The candles are worked out tile by tile on the CPU,
+At the defaults that's 4–10% of a 60 fps frame. The candles are worked out tile by tile on the CPU,
 so tiny tiles cost more: 16-pixel tiles at 4K are 32,400 pumpkins, which is more pumpkin than most
 people need. Nothing was timed inside Resolume, and nothing was timed on Windows.
 
@@ -313,7 +351,9 @@ layer at a lower opacity.
 seconds, or check Expressions is on and Speed isn't at the bottom.
 
 **The log** records the GL vendor, renderer and version at load, the size of the drawing it
-uploaded, a shader that failed to compile and textures that couldn't be allocated:
+uploaded, a shader that failed to compile and textures that couldn't be allocated. From v0.1.1 its
+folder is made without starting a shell, and it works when your home folder's name has an
+apostrophe in it:
 
 ```
 macOS    ~/Library/Logs/pumpkin/pumpkin.YYYY-MM-DD.log
@@ -324,16 +364,18 @@ Windows  %LOCALAPPDATA%\pumpkin\logs\pumpkin.YYYY-MM-DD.log
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS.** Everything was compiled, rendered and measured offline
-  against the plugin's own class in a headless GL context, plus a load in `oxbow`. On Windows it has
-  only been loaded by the fleet's Arena gate, on software rendering.
+- **In Resolume on macOS, only driven through Arena's REST API.** v0.1.1 loads in Arena 7.29 and
+  its presets list, recall and draw as stills; nothing has been watched moving there. Everything
+  else was compiled, rendered and measured offline against the plugin's own class in a headless GL
+  context, plus a load in `oxbow`. On Windows v0.1.0 has only been loaded by the fleet's Arena gate,
+  on software rendering; v0.1.1 on Windows: WINDOWS_PENDING.
 - **Uniform tiles only.** The test card can also use a cabinet map imported from Pixel Peeker;
   Pumpkin can't.
 - **On *None* a carved patch tints the whole clip**, and there's no control for how strongly the
   candles glow.
 - **The test card's patch only on a span**, as described above.
-- **No beat sync.** The candles and faces keep their own time, not the music's. No presets, and no
-  OpenFX version.
+- **No beat sync.** The candles and faces keep their own time, not the music's. No OpenFX
+  version.
 - **Only ever run on an Apple M4 Max** on a Mac, although the macOS build contains an Intel slice.
   The comparison with the test card's pictures would have to be measured again on any other
   graphics card.

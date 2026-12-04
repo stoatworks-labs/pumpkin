@@ -18,7 +18,9 @@ geometry table (`Geometry.cpp`) or the painter (`Shaders.cpp`).
 - All six faces close up (docs/faces.png): `./build/pktest --out /tmp/faces.png --size 960x540 --set "Tile Width=320" --set "Tile Height=270" --set Seed=69 --frames 133`
 - List parameters: `./build/pktest --list`
 - Set anything by name: `./build/pktest --set "Seed=7" --set "Background=None"` (options by name or index)
-- Keep the alpha (Background None as a transparent PNG): add `--alpha` to `--out`
+- Keep the alpha (Background None as a transparent PNG): add `--alpha` to `--out`.
+  Without it `--out`, `--pipe` and `--film` multiply colour by alpha (None as over
+  black); `--alpha` writes the output as it is (straight alpha, from v0.1.1)
 - As video: `./build/pktest --pipe --frames 1800 --size 1280x720 --script cues.txt | ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - out.mp4`
   A cue line is `frame  Parameter Name  value` (`#` starts a comment). A standard
   control is linear between keys; an option, boolean or integer steps. Frame *n*
@@ -32,18 +34,47 @@ geometry table (`Geometry.cpp`) or the painter (`Shaders.cpp`).
   glslc, fresh universal build, the bundle through lipo/plist/codesign/oxbow
   probe+selftest, every check on the GPU and again on the software renderer, the
   offline set, the `--pipe` contract, the negative controls, the mutants, the sweep,
-  the bench). Point it at oxbow with `OXBOW=/path/to/oxbow`.
+  the bench). Point it at oxbow with `OXBOW=/path/to/oxbow` (without one the oxbow
+  step is skipped, not failed). It runs `--glstate` on the GPU and the software
+  renderer and `--diag` alone, then the kit's "Arena presets" step.
 - **Against the test card**: `--port` (no GL: hash, rng, faces, timing and drawing
   against its TypeScript's own numbers), `--testcard` (the picture against its own
   painter's, seven renders).
 - **The port's shape**: `--linear` and `--smoothing` (no GL).
 - **The plugin**: `--tiles`, `--clock`, `--still`, `--glow`, `--resize`; no GL: `--names`.
+  `--still` also proves straight alpha on None (laid straight over the page colour it
+  is Dark's picture, to 1e-4).
+- **The host's GL state** (v0.1.1): `--glstate` (4 checks: a dirtied host state through
+  InitGL, two frames and DeInitGL comes back unchanged; the picture over it is the
+  clean one).
+- **The log** (v0.1.1): `--diag` (2 checks: the first constructor under 2 ms with no
+  log folder; InitGL makes it through a path with an apostrophe). **Run it on its own**:
+  the log opens once a process, so after any other check it fails.
 - One raster only: add `--size WxH`. The software renderer:
   `PKTEST_RENDERER=software ./build/pktest --still --size 320x180`.
 - **The checks can fail**: `--negative` (14 wrong models), `tools/mutate.sh` (8 mutants).
 - What CI runs: `--offline` and `tools/glslc.sh`.
 - No dead controls: `python3 tools/sweep.py`.
 - Cost: `--bench`.
+
+## Arena presets
+- SW Pumpkin (`presets/arena/Sources/SW Pumpkin/`) has six, all Arena-only (no Preset
+  control): Test Card Patch, Scary Faces, Friendly Faces, Still Lanterns, Restless,
+  Overlay. Ledger `PK01` (`arena_presets_embed(pumpkin_core … PK01)`).
+- **`presets/arena.json` is hand-written.** Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`. Commit both.
+  Choices by option NAME, looked up in `presets/arena-schema.json`. verify.sh's
+  "Arena presets" step fails on stale XML.
+- `keep`: Tile Width, Tile Height, Origin X, Origin Y, Seed, Clock. About never carried.
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a running
+  Arena; redo it when a control changes. `check` and `shots` need Arena restarted on
+  the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled`: writes only inside
+  Arena/Avenue, once per process, never deletes, so keep preset names stable.
+- Any native build of the plugin class outside CMake needs the installer or a stub
+  (the demo crosscheck links `demo/tools/crosscheck/arena_presets_stub.cpp`).
 
 ## Notes
 - **The port is the test card's arithmetic.** `-ffp-contract=off` on the core: a fused
@@ -61,6 +92,14 @@ geometry table (`Geometry.cpp`) or the painter (`Shaders.cpp`).
   double; a rotated ellipse's cos and sin come in with the shape table.
 - GLSL reserved words must not be identifiers (including `packed`, `smooth`,
   `sample`); verify.sh greps for the 4.10 list.
+- **Straight alpha on None** (v0.1.1): the painter composites premultiplied, as the
+  canvas does, then divides by alpha on None only; Resolume reads a source straight.
+  Night and Dark are bit-identical to v0.1.0.
+- `ScopedGLState` (`GLState.h`) wraps InitGL, ProcessOpenGL and DeInitGL and saves the
+  program, both framebuffers, texture units 0-2 and the unpack alignment/row length
+  among the rest: ffglex's scoped helpers set those to 0 rather than restore.
+- After swapping files to test old code, touch them a second later or delete the
+  `.o` files: a same-second restore silently kept the old objects.
 - `pumpkin_core` is an OBJECT library: the registration is a file-scope constructor
   nothing references.
 - **The glow**: on Night each is clipped at its tile, as the test card's is; on Dark and
@@ -87,6 +126,9 @@ geometry table (`Geometry.cpp`) or the painter (`Shaders.cpp`).
   picture) holds it to the test card's numbers, the C++ (tables float for float), its 11
   mutants, and the page's picture to the test card's and pktest's. When the test card
   changes and the fixtures are regenerated, this check moves with them.
+- The shader writes straight alpha and the WebGL canvas is premultiplied:
+  `demo/pumpkin.js` draws with `blendFuncSeparate(SRC_ALPHA, ZERO, ONE, ZERO)`, which
+  is what keeps the page showing what Resolume would. Don't drop it.
 - `demo/vendor/` is the shared kit: never edit it; re-vendor from the backend's
   `resolume-demo/kit/` (pumpkin is not on `sync.sh`'s list yet).
 
@@ -94,6 +136,8 @@ geometry table (`Geometry.cpp`) or the painter (`Shaders.cpp`).
 
 `source/Diag.{h,cpp}` is a log file only, with no crash handler (this runs
 inside Resolume). It records a shader that failed to compile and the GL
-vendor/renderer.
+vendor/renderer. The folder is made with mkdir(2), never a shell (v0.1.1), at
+InitGL; inside Resolume the preset installer's logger may open it first, from the
+constructor. `PUMPKIN_LOG_DIR` overrides the folder (`--diag` uses it).
 
     ~/Library/Logs/pumpkin/pumpkin.YYYY-MM-DD.log

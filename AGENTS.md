@@ -8,6 +8,12 @@ pattern is the Test Card's **Pumpkin patch** (`~/Projects/video/test-card`,
 `src/patterns/halloween.ts` and `art/halloween.ts`, built 2026-10-21). The
 fleet's briefs are `~/Projects/resolume/specs/BRIEF.md` and `BRIEF-ADDENDUM.md`.
 
+Released at **v0.1.0** on 2026-10-27. **v0.1.1** (2026-12-04) adds six Arena-native
+presets (below) and the fixes under "Found for v0.1.1" in the traps: straight alpha on
+Background None, the host's GL state put back, no shell for the log folder. On macOS
+Resolume has only driven it through its REST API (the presets); v0.1.1 on Windows:
+WINDOWS_PENDING.
+
 ## The one idea
 
 **Not a pumpkin like the test card's: the test card's pumpkin.** The lantern,
@@ -70,6 +76,10 @@ of the drawing (the port's), which the offline checks can see.
 - **Compositing** is premultiplied "over" in the stored values, as a canvas
   composites; gradients interpolate unpremultiplied, as the canvas's do.
   `mix()` rounds to whole code values, so the shader's `mixHex` does too.
+  **The output on None is then unpremultiplied** (from v0.1.1; `acc.rgb / acc.a`,
+  clamped, only when Background is None and alpha > 0), because Resolume reads a
+  source as straight alpha. Night and Dark are opaque and left exactly as painted
+  (bit-identical to v0.1.0).
 
 ## Would this hold on another rasteriser, at another raster?
 
@@ -96,6 +106,17 @@ of the drawing (the port's), which the offline checks can see.
   allow 1e-6 on the software renderer only (`compare()`), far above that and
   far below one 8-bit code.
 - `--clock`: doubles; per frame to 1e-6 s.
+- `--still`'s straight-alpha check (v0.1.1): None composited straight over the page
+  colour against Dark, within 1e-4 (measured 1.2e-7; v0.1.0's premultiplied output
+  was 0.24-0.25 out). Both pictures from the same rasteriser, so raster-free.
+- `--glstate` (v0.1.1, 4 checks): state is API, not raster: every saved item compared
+  exactly after InitGL, two frames and DeInitGL over a dirtied host state; the
+  picture over that state against a clean one, 0 values different, at the raster
+  given. Runs on the GPU and the software renderer.
+- `--diag` (v0.1.1, 2 checks): no GL; the first constructor under 2 ms (0.013 ms)
+  with no log folder, then InitGL makes `<tmp>/Allan's Mac/logs` (set through
+  `PUMPKIN_LOG_DIR`) and logs to it. **Must run in its own process**: the log opens once a
+  process, so it fails if anything has opened it first.
 
 ## Traps hit
 
@@ -131,6 +152,41 @@ of the drawing (the port's), which the offline checks can see.
 - **A blink is brief.** At most instants only a few faces are mid-way, so the
   sweep reads Expressions at the moment the fixture script found busiest for
   those tiles (seed 7, 6.2 s), not at its usual 160 frames.
+
+### Found for v0.1.1
+
+Each was a real defect, and each new check fails on v0.1.0's code (the fix agent
+swapped the old sources back in and ran them).
+
+- **Background None was premultiplied; Resolume reads a source as straight alpha.**
+  So every half-clear pixel, the glow and the soft edges round each pumpkin, was
+  composited too dark over the layers below. The painter now divides by alpha on
+  None (above). `--still` proves it: None laid straight over the page colour must
+  be Dark's picture (v0.1.0: 0.25 out; now 1.2e-7).
+- **The host's GL state was not the host's.** InitGL changed the vertex array, the
+  array buffer and unit 3; a frame changed the program, the read framebuffer and
+  units 0-3 (ffglex's scoped helpers set to 0 rather than restore).
+  `ScopedGLState` (`GLState.h`) now also saves the program, both framebuffers,
+  units 0-2 and the unpack alignment and row length, and wraps InitGL and DeInitGL
+  as well as ProcessOpenGL. `--glstate` dirties everything first and compares.
+- **The log folder was `std::system( "mkdir -p '...'" )`**: a fork and a shell in
+  the host's process, and a quote in the path ended the shell's quoting, so no
+  folder and no log. `Diag.cpp` now makes each component with mkdir(2). `--diag`
+  makes it through a path with an apostrophe (`PUMPKIN_LOG_DIR`). The first constructor is quick and,
+  outside Resolume, touches no disk; inside Arena or Avenue the first one runs
+  `installBundled` (the presets), whose logger (`presetLog`) calls `diag::init`
+  itself so its line is not lost.
+- **After swapping files to test old code, touch them a second later or delete
+  the `.o` files.** A restore within the same second as the build kept the old
+  objects silently, so the "new" run was the old code.
+- **The demo canvas is premultiplied.** The shader now writes straight alpha, so
+  `demo/pumpkin.js` draws with `blendFuncSeparate(SRC_ALPHA, ZERO, ONE, ZERO)`:
+  the colour multiplied by alpha on the way in, as Resolume's compositor does.
+  Take that out and the page's None is too bright at every soft edge.
+- **Any native build of the plugin class needs the presets.** `Pumpkin.cpp` calls
+  `installBundled`, so `printer.cpp` in the demo's crosscheck links
+  `demo/tools/crosscheck/arena_presets_stub.cpp` in place of the installer and the
+  compiled-in XML. Another out-of-tree build will need the same.
 
 ## What `localKey` means here
 
@@ -168,10 +224,39 @@ inconclusive (a time and a brief blink, on a moving patch). Expectation:
 `~/Projects/resolume/plugin-bench/arena/expect/pumpkin.json`, which holds
 Flicker and Expressions off for every still-picture control.
 
+### Added for v0.1.1 (2026-12-04, same machine)
+
+`tools/verify.sh` all green against a fresh universal build (log:
+`verify20-pumpkin.log`). New: `--still` now proves straight alpha (8 checks on the
+GPU, 4 on the software renderer); `--glstate` (4 checks) on the GPU and the software
+renderer; `--diag` (2 checks) alone, in its own process. Still 14 negative controls,
+8 mutants and 16 controls swept, none dead. That run **skipped the oxbow step** (no
+oxbow binary at the path verify.sh looks in). Its "Arena presets" step found the
+XML current: see *Arena-native presets*.
+
+- **Straight alpha.** None over the page colour is Dark's picture within 1.2e-7 at
+  1280x720 and 320x180 (v0.1.0: 0.25 and 0.24 out).
+- **GL state.** InitGL, two frames and DeInitGL hand every saved item back, and
+  the picture drawn over a dirtied state is the clean one (v0.1.0: InitGL changed
+  3 items, a frame 6).
+- **Diag.** The first constructor 0.013 ms, no log folder; InitGL makes the folder
+  through a path with an apostrophe and logs to it (v0.1.0: no folder, no log).
+- **Bench** (M4 Max shared with other work): 0.68 / 0.84 / 1.71 ms at 720p / 1080p
+  / 4K on 168 px tiles, 10.56 ms at 4K on 16 px. v0.1.0's code measured alongside
+  gave 0.68 / 0.84 / 1.64 and 9.97, so the rise from the README's old 0.44 ms is the
+  machine's load, not this release.
+- **In Arena 7.29 on macOS**, through its REST API: the plugin loaded, all six
+  presets are listed and each recalls exactly (`arena_presets.py check`), and each
+  was drawn there as a still on a test picture (`arena_presets.py shots`, contact
+  sheet `shots20/pumpkin/contact-sheet.jpg`). None was checked moving.
+
 ## Assumed, not verified
 
-- **Never loaded into Resolume on macOS.** oxbow is a real FFGL host that is
-  not Resolume. On Windows only the Arena gate's llvmpipe has run it.
+- **In Resolume on macOS, only driven through REST.** v0.1.1's presets were
+  checked in Arena 7.29 (above); straight alpha, `ScopedGLState` and the log
+  folder are proven by the harness, not watched in Arena. oxbow is a real FFGL
+  host that is not Resolume. On Windows only the Arena gate's llvmpipe has run
+  it (v0.1.0); v0.1.1 on Windows: WINDOWS_PENDING.
 - That Resolume's composition texture shows 8-bit sRGB-encoded values as the
   canvas does: the comparison is in stored values, like everything in the fleet.
 - That Chrome's software canvas is the test card's picture. Its Download PNG
@@ -221,7 +306,15 @@ demo sweep, from slipstream's and graticule's pages. What a reader of it must kn
   the harness's test hooks are not ported (`GlowClippedForTest` is sent as 0).
 - **Differences, all said on the page**: the CPU half is a port and how it is checked; no
   clip, no file, no Restart; the page's clock and the browser's Wall clock; integers and
-  the About block; never in Resolume on macOS, and the page's picture measured on one Mac.
+  the About block; in Resolume on macOS only through REST (updated for v0.1.1), and the
+  page's picture measured on one Mac.
+- **v0.1.1: straight alpha on the page too.** The shader is the plugin's, so it now
+  writes straight alpha on None; the WebGL canvas is premultiplied, so
+  `demo/pumpkin.js` wraps the draw in `blendFuncSeparate(SRC_ALPHA, ZERO, ONE, ZERO)`
+  (colour times alpha, alpha as is) and turns blending off again. That blend is what
+  keeps the page showing what Resolume would. The crosscheck's `printer.cpp` links
+  `arena_presets_stub.cpp` for the constructor's `installBundled`. The Arena presets
+  are Resolume's menu, not a control: the page has none.
 - **Verified headlessly** (cdpshot's Chrome, console and Log events collected): no console
   errors; playing moves, Pause holds bit for bit, Step moves a frame; Seed, Background
   None (over the checkerboard), every face unticked and 320 x 270 tiles each change the
@@ -234,9 +327,47 @@ demo sweep, from slipstream's and graticule's pages. What a reader of it must kn
 - `stoatworks-backend/resolume-demo/sync.sh` does not list pumpkin yet: add it, or the
   vendored kit here is one nothing checks.
 
+## Arena-native presets (v0.1.1)
+
+Six presets in Resolume's own preset menu, under Sources > SW Pumpkin, written by the
+fleet kit (`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`): Test
+Card Patch (the defaults), Scary Faces (Fierce and Sly), Friendly Faces (Happy,
+Surprised, Goofy), Still Lanterns (Flicker and Expressions off), Restless (Speed
+0.75, which is 2x) and Overlay (the defaults on Background None, the only one that
+is transparent). Every one sets the six faces, Flicker, Expressions, Speed and
+Background; all but Restless at Speed 0.5 (1x), all but Overlay on Night. Ledger
+keyed `PK01`.
+
+- **There is no Preset control, so every preset is Arena-only and
+  `presets/arena.json` is written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake`
+  (`arena_presets_embed(pumpkin_core … PK01)`) compiles that in, so commit both:
+  the build needs nothing but CMake.
+- **verify.sh's "Arena presets" step** runs the kit's `build . --check`, which fails
+  on stale XML: rebuild after touching `arena.json`. Without the backend checkout the
+  step is skipped, not failed.
+- **Choices are written by option NAME** ("Night", "None"), looked up in
+  `presets/arena-schema.json`'s stored values, never by position.
+- **`keep` (no preset touches them):** Tile Width, Tile Height, Origin X, Origin Y
+  (framing, matched to the wall), Seed (which face goes where) and Clock. The About
+  block is text and buttons: never carried.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the
+  control list into `presets/arena-schema.json` (redo it when a control changes);
+  `check` and `shots` need Arena restarted on the new build, because it reads the
+  preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process, only
+  inside Arena or Avenue. It replaces only a preset it wrote and the user hasn't
+  edited, and never deletes one, so a renamed or dropped preset stays on users'
+  disks: keep the names stable. `STOATWORKS_ARENA_PRESETS=off` stops it.
+  `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the
+  kit's `sync.sh`: fix the master, never here.
+- In Arena 7.29 on macOS all six were listed, recalled exactly and drawn as stills,
+  never watched moving.
+
 ## Not done, open
 
-- No presets, no OpenFX port. The user guide is
+- No OpenFX port, and no Preset control (the six presets are Arena-only). The user guide is
   `docs/USER-GUIDE.md`; its pictures are `pktest` renders, and the None panel is
   `pktest --alpha` (straight alpha, as PNG wants) laid over the middle of a frame
   of Resolume's FogAndDust_3 demo clip.
