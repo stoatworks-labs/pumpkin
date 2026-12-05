@@ -12,7 +12,7 @@ Released at **v0.1.0** on 2026-10-27. **v0.1.1** (2026-12-04) adds six Arena-nat
 presets (below) and the fixes under "Found for v0.1.1" in the traps: straight alpha on
 Background None, the host's GL state put back, no shell for the log folder. On macOS
 Resolume has only driven it through its REST API (the presets); v0.1.1 on Windows:
-WINDOWS_PENDING.
+Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 ## The one idea
 
@@ -256,7 +256,7 @@ XML current: see *Arena-native presets*.
   checked in Arena 7.29 (above); straight alpha, `ScopedGLState` and the log
   folder are proven by the harness, not watched in Arena. oxbow is a real FFGL
   host that is not Resolume. On Windows only the Arena gate's llvmpipe has run
-  it (v0.1.0); v0.1.1 on Windows: WINDOWS_PENDING.
+  it (v0.1.0); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 - That Resolume's composition texture shows 8-bit sRGB-encoded values as the
   canvas does: the comparison is in stored values, like everything in the fleet.
 - That Chrome's software canvas is the test card's picture. Its Download PNG

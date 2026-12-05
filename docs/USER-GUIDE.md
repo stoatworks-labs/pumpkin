@@ -34,7 +34,7 @@ captured from Resolume.*
 > on a test picture, never watched moving. The fleet's own test host, `oxbow`, loads it as
 > `SW Pumpkin` (`PK01`, a source) and renders 120 frames through it.
 >
-> **On Windows** the fleet's Arena gate passed v0.1.0 (9 of 9): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: WINDOWS_PENDING.
+> **On Windows** the fleet's Arena gate passed v0.1.0 (9 of 9): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 >
 > The comparison with the test card is with its pictures as Chrome's software canvas paints them;
 > a test card on a GPU canvas may differ by a code value or so at edges. Try it on a spare layer
@@ -368,7 +368,7 @@ Windows  %LOCALAPPDATA%\pumpkin\logs\pumpkin.YYYY-MM-DD.log
   its presets list, recall and draw as stills; nothing has been watched moving there. Everything
   else was compiled, rendered and measured offline against the plugin's own class in a headless GL
   context, plus a load in `oxbow`. On Windows v0.1.0 has only been loaded by the fleet's Arena gate,
-  on software rendering; v0.1.1 on Windows: WINDOWS_PENDING.
+  on software rendering; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 - **Uniform tiles only.** The test card can also use a cabinet map imported from Pixel Peeker;
   Pumpkin can't.
 - **On *None* a carved patch tints the whole clip**, and there's no control for how strongly the

@@ -6,7 +6,7 @@
 > listed, recalled exactly and drawn there as stills on a test picture, never watched moving.
 > On macOS it is also loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a real FFGL
 > host that is not Resolume. On Windows v0.1.0 loads and renders in Resolume Arena 7.27.1
-> under software rendering (see Status); v0.1.1 on Windows: WINDOWS_PENDING. Everything
+> under software rendering (see Status); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none. Everything
 > below is measured by an offline harness that drives the real plugin class in a headless
 > GL context, on this Mac's GPU and again on Apple's software renderer. `pktest --port`
 > holds the plugin's port to the numbers the Test Card's own TypeScript prints: **every
@@ -183,7 +183,7 @@ the fixes above are proven by the harness, not in Resolume.
   dirtied GL state back unchanged, and the picture drawn over it is the clean one, byte
   for byte (`--glstate`); the first constructor takes about 0.01 ms and makes no log
   folder, and InitGL makes it through a path with an apostrophe (`--diag`).
-- **On Windows**, v0.1.0 in the fleet's Arena gate (9 of 9 passed): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: WINDOWS_PENDING.
+- **On Windows**, v0.1.0 in the fleet's Arena gate (9 of 9 passed): it loads, registers and renders in Resolume Arena 7.27.1 on win-lab under software rendering (no GPU), every control as declared, and 14 of its 16 controls changed a still picture there (Clock and Expressions act on a moving one, so a still can't show them). v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 - **Not verified:** anything in Resolume on macOS beyond the REST checks above (nothing
   watched moving in Arena's window); a GPU rasteriser other than Apple's (the comparison
   with the test card would have to be measured again); Windows on a real GPU.
