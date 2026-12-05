@@ -34,15 +34,15 @@ from Resolume.</sub>
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/pumpkin/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/pumpkin/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`pumpkin-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/pumpkin/releases/download/v0.1.0/pumpkin-0.1.0-macos-universal.dmg) | 248 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`pumpkin-macos-universal.zip`](https://github.com/stoatworks-labs/pumpkin/releases/latest/download/pumpkin-macos-universal.zip) | 211 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`pumpkin-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/pumpkin/releases/download/v0.1.1/pumpkin-0.1.1-macos-universal.dmg) | 288 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`pumpkin-macos-universal.zip`](https://github.com/stoatworks-labs/pumpkin/releases/latest/download/pumpkin-macos-universal.zip) | 244 KB |
 
 </details>
 
@@ -51,8 +51,8 @@ from Resolume.</sub>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`pumpkin-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/pumpkin/releases/download/v0.1.0/pumpkin-0.1.0-windows-x86_64-setup.exe) | 232 KB |
-| x64 · .zip archive | [`pumpkin-windows-x86_64.zip`](https://github.com/stoatworks-labs/pumpkin/releases/latest/download/pumpkin-windows-x86_64.zip) | 129 KB |
+| x64 · .exe installer | [`pumpkin-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/pumpkin/releases/download/v0.1.1/pumpkin-0.1.1-windows-x86_64-setup.exe) | 275 KB |
+| x64 · .zip archive | [`pumpkin-windows-x86_64.zip`](https://github.com/stoatworks-labs/pumpkin/releases/latest/download/pumpkin-windows-x86_64.zip) | 153 KB |
 
 </details>
 
